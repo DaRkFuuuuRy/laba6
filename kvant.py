@@ -228,8 +228,50 @@ def disassemble(cart: Cartridge) -> str:
     Метки L_XXXX — у адресов, на которые ведут переходы/вызовы, и у точки входа.
     Неизвестный байт печатается как  ??      0x40  и разбор идёт дальше со следующего байта.
     """
-    # TODO 2.2  Сделайте два прохода: сначала соберите адреса меток, потом печатайте.
-    raise NotImplementedError('Глава 2: disassemble')
+    code = cart.code
+    tags = {cart.entry}
+    rows = []
+    pc = 0
+
+    # Собираем команды и адреса меток.
+    while pc < len(code):
+        cmd = decode(code, pc)
+        if cmd is None:
+            rows.append((pc, '??', '', []))
+            pc += 1
+            continue
+
+        name, args, end = cmd
+        form = OPCODES[code[pc]][1]
+        for t, n in zip(form, args):
+            if t == 'a':
+                tags.add(n)
+
+        rows.append((pc, name, form, args))
+        pc = end
+
+    # Формируем строки листинга.
+    out = []
+    for pc, name, form, args in rows:
+        if pc in tags:
+            tag = f'L_{pc:04X}:'
+            if pc == cart.entry:
+                tag += '    ; точка входа'
+            out.append(tag)
+
+        vals = []
+        if name == '??':
+            vals.append(f'0x{code[pc]:02X}')
+
+        for t, n in zip(form, args):
+            vals.append(f'L_{n:04X}' if t == 'a' else str(n))
+
+        line = f'  {pc:04X}  {name:<8}' + ', '.join(vals)
+        if name == 'PRINTS' and args[0] < len(cart.consts):
+            line += f'    ; {cart.consts[args[0]]!r}'
+        out.append(line.rstrip())
+
+    return '\n'.join(out)
 
 
 # ════════════════════════════════════════════════════════════════════════
