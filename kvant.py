@@ -560,18 +560,113 @@ class VM:
     def op_halt(self, args):
         self.halted = True
 
-    # TODO 3.5  Напишите остальные обработчики. Имена: op_pop, op_dup, op_swap,
-    #   op_add, op_sub, op_mul, op_div, op_mod, op_neg, op_eq, op_lt, op_gt, op_not,
-    #   op_load, op_store, op_gload, op_gstore, op_jmp, op_jz, op_jnz,
-    #   op_print, op_printc, op_assert                                  (глава 3)
-    #   op_call, op_ret, op_new, op_getf, op_setf, op_len, op_meminfo, op_pix (глава 4)
-    #
-    # Пример для разгона:
-    #
-    #   def op_add(self, args):
-    #       b = self.pop_int()          # вершина — второй операнд!
-    #       a = self.pop_int()
-    #       self.push(wrap32(a + b))
+    # Стек
+    def op_pop(self, args):
+        self.pop()
+
+    def op_dup(self, args):
+        v = self.pop()
+        self.push(v)
+        self.push(v)
+
+    def op_swap(self, args):
+        if len(self.stack) - self.frame.base < 2:
+            raise VMError('стек пуст')
+        a = self.pop()
+        b = self.pop()
+        self.push(a)
+        self.push(b)
+
+    # Арифметика и сравнения
+    def _binary(self, f):
+        b = self.pop_int()
+        a = self.pop_int()
+        self.push(wrap32(f(a, b)))
+
+    def op_add(self, args):
+        self._binary(lambda a, b: a + b)
+
+    def op_sub(self, args):
+        self._binary(lambda a, b: a - b)
+
+    def op_mul(self, args):
+        self._binary(lambda a, b: a * b)
+
+    def op_div(self, args):
+        self._binary(java_div)
+
+    def op_mod(self, args):
+        self._binary(java_mod)
+
+    def op_neg(self, args):
+        self.push(wrap32(-self.pop_int()))
+
+    def op_eq(self, args):
+        b = self.pop()
+        a = self.pop()
+        self.push(int(a == b))
+
+    def op_lt(self, args):
+        self._binary(lambda a, b: int(a < b))
+
+    def op_gt(self, args):
+        self._binary(lambda a, b: int(a > b))
+
+    def op_not(self, args):
+        self.push(int(self.pop_int() == 0))
+
+    # Переменные
+    def _local(self, i):
+        if not 0 <= i < len(self.frame.locals):
+            raise VMError(f'нет локальной переменной {i}')
+        return i
+
+    def _global(self, i):
+        if not 0 <= i < len(self.globals):
+            raise VMError(f'нет глобальной переменной {i}')
+        return i
+
+    def op_load(self, args):
+        i = self._local(args[0])
+        self.push(self.frame.locals[i])
+
+    def op_store(self, args):
+        i = self._local(args[0])
+        self.frame.locals[i] = self.pop()
+
+    def op_gload(self, args):
+        i = self._global(args[0])
+        self.push(self.globals[i])
+
+    def op_gstore(self, args):
+        i = self._global(args[0])
+        self.globals[i] = self.pop()
+
+    # Переходы
+    def op_jmp(self, args):
+        self.pc = args[0]
+
+    def op_jz(self, args):
+        if self.pop() == 0:
+            self.pc = args[0]
+
+    def op_jnz(self, args):
+        if self.pop() != 0:
+            self.pc = args[0]
+
+    # Вывод и проверка
+    def op_print(self, args):
+        self.write(str(self.pop_int()))
+
+    def op_printc(self, args):
+        n = self.pop_int()
+        if not 0 <= n <= 0x10FFFF or 0xD800 <= n <= 0xDFFF:
+            raise VMError(f'недопустимый код символа {n}')
+        self.write(chr(n))
+
+    def op_assert(self, args):
+        if self.pop() == 0:
+            raise VMError(f'ASSERT {args[0]}: тест не пройден')
 
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
