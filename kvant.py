@@ -738,7 +738,18 @@ class VM:
         if not 0 <= k < len(vals):
             raise VMError(f'неизвестный параметр MEMINFO {k}')
         self.push(vals[k])
+    def op_pix(self, args):
+        c = self.pop_int()
+        y = self.pop_int()
+        x = self.pop_int()
 
+        if not (0 <= x < 32 and 0 <= y < 32):
+            raise VMError('PIX: координаты вне экрана')
+        if not 0 <= c < 8:
+            raise VMError('PIX: цвет вне палитры')
+
+        self.screen[y][x] = c
+Ы
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
         """Все значения, с которых сборщик начинает обход:
