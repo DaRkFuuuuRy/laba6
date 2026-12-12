@@ -667,6 +667,32 @@ class VM:
     def op_assert(self, args):
         if self.pop() == 0:
             raise VMError(f'ASSERT {args[0]}: тест не пройден')
+    def op_call(self, args):
+        addr, n = args
+        if len(self.frames) >= FRAME_LIMIT:
+            raise VMError('слишком глубокая рекурсия')
+        if n > NLOCALS:
+            raise VMError('слишком много аргументов')
+
+        base = len(self.stack) - n
+        if base < self.frame.base:
+            raise VMError('стек пуст')
+
+        f = Frame(ret=self.pc, base=base)
+        f.locals[:n] = self.stack[base:]
+        del self.stack[base:]
+        self.frames.append(f)
+        self.pc = addr
+
+    def op_ret(self, args):
+        if len(self.frames) == 1:
+            raise VMError('RET из главной программы')
+
+        v = self.pop()
+        f = self.frames.pop()
+        del self.stack[f.base:]
+        self.pc = f.ret
+        self.push(v)
 
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
