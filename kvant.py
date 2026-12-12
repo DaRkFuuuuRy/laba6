@@ -360,9 +360,18 @@ class Heap:
         vm передаётся, чтобы сборщик мог спросить у машины корни (vm.roots())
         и номер текущей команды (vm.steps) для графика.
         """
-        # TODO 4.3  Проверить n (число, 1…4096), создать HeapObject, обновить
-        #           used / peak / allocated, добавить в self.objects,
-        #           записать в self.log (vm.steps, self.used, 'alloc').
+        if not isinstance(n, int):
+            raise VMError('ожидалось число')
+        if not 1 <= n <= 4096:
+            raise VMError('недопустимый размер')
+
+        obj = HeapObject(n, fill)
+        self.objects.append(obj)
+        self.used += n + 1
+        self.peak = max(self.peak, self.used)
+        self.allocated += 1
+        self.log.append((vm.steps, self.used, 'alloc'))
+        return obj
         # TODO 6.3  Перед созданием: если не no_limit и used + (n+1) > capacity —
         #           self.collect(vm); если места всё равно нет — VMError('OUT OF MEMORY').
         raise NotImplementedError('Глава 4: Heap.alloc')
@@ -510,8 +519,12 @@ class VM:
     def pop_ref(self) -> HeapObject:
         """Снять ССЫЛКУ на живой объект. Число — 'ожидалась ссылка';
         освобождённый объект — 'обращение к освобождённому объекту'."""
-        # TODO 4.3
-        raise NotImplementedError('Глава 4: VM.pop_ref')
+        v = self.pop()
+        if not isinstance(v, HeapObject):
+            raise VMError('ожидалась ссылка')
+        if not v.alive:
+            raise VMError('обращение к освобождённому объекту')
+        return v
 
     # ── ГЛАВА 3: главный цикл ───────────────────────────────────────────
     def step(self):
@@ -693,6 +706,38 @@ class VM:
         del self.stack[f.base:]
         self.pc = f.ret
         self.push(v)
+
+    def op_new(self, args):
+        n = self.pop_int()
+        self.push(self.heap.alloc(n, self))
+
+    def _field(self):
+        i = self.pop_int()
+        obj = self.pop_ref()
+        if not 0 <= i < len(obj.items):
+            raise VMError(f'индекс {i} вне границ')
+        return obj, i
+
+    def op_getf(self, args):
+        obj, i = self._field()
+        self.push(obj.items[i])
+
+    def op_setf(self, args):
+        v = self.pop()
+        obj, i = self._field()
+        obj.items[i] = v
+
+    def op_len(self, args):
+        obj = self.pop_ref()
+        self.push(len(obj.items))
+
+    def op_meminfo(self, args):
+        h = self.heap
+        k = args[0]
+        vals = (h.gc_count, h.used, h.peak, h.capacity)
+        if not 0 <= k < len(vals):
+            raise VMError(f'неизвестный параметр MEMINFO {k}')
+        self.push(vals[k])
 
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
